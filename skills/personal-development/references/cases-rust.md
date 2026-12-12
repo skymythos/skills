@@ -43,7 +43,6 @@ fn main() {
     };
     approve(&mut payment);
     reject(&mut payment, "risk rule".into());
-    // 编译器允许“已批准且已拒绝”的非法组合。
     let _ = payment;
 }
 ```
@@ -61,14 +60,6 @@ enum Payment {
     Rejected { id: u64, reason: String },
 }
 
-/// approve 将待处理付款转为已批准。
-/// 原因：独占借用保留调用方对原状态的所有权，拒绝转换时不会丢失终态事实。
-/// 输入：付款的当前状态和 receipt；本例原样保存 receipt，不校验其格式。
-/// 输出：成功返回 Ok(()) 并修改状态；失败返回 Err，付款状态保持原样。
-/// input → output：Pending{id:7}, "r-7" → Ok(())，状态为 Approved{id:7, receipt:"r-7"}；
-/// 已批准付款, "again" → Err，原 id/receipt 均保留。
-/// # Errors
-/// 当前状态非 Pending 时拒绝；无外部 I/O，也不代表真实支付已完成。
 fn approve(payment: &mut Payment, receipt: String) -> Result<(), &'static str> {
     match payment {
         Payment::Pending { id } => {
@@ -126,7 +117,7 @@ fn main() {
 
 **改善点。** 类型排除“批准且拒绝”这类互斥组合；`match` 集中转移，借用修改使拒绝转换后原终态和其中事实仍由调用方持有。
 
-**适用边界。** enum 不能自动保证 receipt 非空、金额范围等变体内部不变量，仍应在构造/转移边界校验。两三个无业务差异的局部标志不必强行建状态机。
+**适用边界。** enum 不能自动保证 receipt 非空、金额范围等变体内部不变量，仍应在构造/转移边界校验。本例原样保存 receipt，不校验格式，也不代表真实支付已完成。两三个无业务差异的局部标志不必强行建状态机。
 
 **验证关注点。** 验证每个合法转移、每个终态拒绝和状态携带事实；增加变体时让编译器协助发现漏处理分支。
 
@@ -141,7 +132,6 @@ fn main() {
 <!-- example: rust-r2-bad -->
 ```rust
 fn quota_for(text: &str) -> u32 {
-    // 配置错误会把普通业务失败升级为进程 panic。
     text.parse::<u32>().unwrap()
 }
 
@@ -241,7 +231,6 @@ fn main() {
         user: "a".into(),
         credits: 10,
     };
-    // clone 掩盖所有权问题，扣款落在临时副本。
     let _ = charge(session.clone(), 3);
     let _ = session;
 }
@@ -306,7 +295,6 @@ struct Batch {
 
 impl Drop for Batch {
     fn drop(&mut self) {
-        // Drop 无法把提交失败报告给调用方。
         if self.close_fails {
             self.committed = false;
         }
@@ -393,7 +381,7 @@ fn main() {
     {
         let _batch = Batch::new(false, abandoned_releases.clone());
     }
-    assert_eq!(abandoned_releases.get(), 1); // 放弃路径仅释放，不宣称提交。
+    assert_eq!(abandoned_releases.get(), 1);
 }
 ```
 

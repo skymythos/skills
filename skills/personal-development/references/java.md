@@ -1,6 +1,6 @@
 # Java 编码附录
 
-与[通用准则](core.md)一起执行。版本以构建配置、toolchain 和部署 JDK 为准；使用新特性前核实正式或预览状态及框架兼容性。
+版本以构建配置、toolchain 和部署 JDK 为准；使用新特性前核实正式或预览状态及框架兼容性。
 
 ## 1. 类、接口与对象
 
@@ -16,7 +16,6 @@
 - 已知业务结果可以用枚举或结果对象表达；异常传播保留 cause，并在能采取动作的边界处理。checked/unchecked 依据调用者恢复责任及既有 API 选择，不制定全局“一律转换”的规则。
 - 捕获 InterruptedException 时优先传播或按取消合同终止任务；无法继续传播且并非明确消费中断的边界，应恢复中断标志再转换或返回，不静默吞掉取消信号。
 - AutoCloseable 资源默认用 try-with-resources；关键提交结果仍显式确认。处理关闭失败时保留原始异常与 suppressed exceptions。[异常与资源指南](https://dev.java/learn/exceptions/catching-handling/)、[中断异常合同](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/InterruptedException.html)
-- 中文 Javadoc 写清公开方法的设计原因、输入约束、返回、异常及线程安全；input → output 包含对象创建/修改后的状态与失败结果，见[注释规范与 J2 示例](comments.md)。库要求英文时按已记录的项目例外执行。
 
 ## 3. 并发与版本边界
 
@@ -34,7 +33,7 @@
 
 ## 5. 具体案例
 
-遇到以下问题时读取 [bad/good 完整代码及断言](cases-java.md)，结合场景合同和适用边界判断。
+需要对照具体实现时，可选读[相关案例及断言](cases-java.md)。
 
 ### 审查对照
 

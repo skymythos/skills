@@ -1,6 +1,6 @@
 # Java 具体案例
 
-本页给出四个可单独复制为 `Example.java` 并以 Java 17 编译的对照案例。先阅读[通用准则](core.md)和[Java 附录](java.md)；语言行为以 [record 指南](https://dev.java/learn/records/)、[异常处理指南](https://dev.java/learn/exceptions/catching-handling/) 与 [InterruptedException 合同](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/InterruptedException.html) 为准。
+本页给出四个可单独复制为 `Example.java` 并以 Java 17 编译的对照案例。取舍可参考[通用准则](core.md)和[Java 附录](java.md)。语言行为以 [record 指南](https://dev.java/learn/records/)、[异常处理指南](https://dev.java/learn/exceptions/catching-handling/) 与 [InterruptedException 合同](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/InterruptedException.html) 为准。
 
 索引：
 
@@ -25,7 +25,7 @@ public class Example {
             if (region == null || grams <= 0) return "E1";
             int rate = region.equals("CN") ? 8 : region.equals("JP") ? 12 : -1;
             if (rate < 0) return "E2";
-            int amount = rate + (grams / 1000) * 3; // 校验、目录、计价都挤在万能服务
+            int amount = rate + (grams / 1000) * 3;
             return "amount=" + amount;
         }
     }
@@ -95,7 +95,7 @@ public class Example {
 
 ## J2：record 的防御性复制
 
-**场景与合同。** 配置对象接收调用方提供的标签列表，构造后列表结构不得被外部修改；调用方也不能通过访问器改变内部结构。元素本身是否可变须另行定义。
+**场景与合同。** 配置对象接收调用方提供的标签列表，构造后列表结构不得被外部修改；调用方也不能通过访问器改变内部结构。名称必须非 null 且非空白，标签列表必须非 null 且不含 null 元素，空列表允许。元素本身是否可变须另行定义。
 
 **Bad**
 
@@ -111,8 +111,8 @@ public class Example {
         List<String> supplied = new ArrayList<>();
         supplied.add("stable");
         Route route = new Route("primary", supplied);
-        supplied.add("bypass-review"); // 外部仍能改变 record 的可观察状态
-        route.tags().clear();            // 访问器也暴露同一个可变列表
+        supplied.add("bypass-review");
+        route.tags().clear();
         System.out.println(route);
     }
 }
@@ -129,19 +129,8 @@ import java.util.List;
 
 public class Example {
     record Route(String name, List<String> tags) {
-        /**
-         * Route 保存名称与不可修改的标签快照。
-         * 原因：record 仅固定字段引用；复制列表才能隔离调用方后续增删。
-         * input → output：("primary", ["stable"]) → 保留 stable 的快照；
-         * 原列表随后添加标签不影响快照；修改访问器返回列表会失败。
-         * @param name 非 null、非空白的名称，原样保存
-         * @param tags 非 null 且不含 null 元素的列表，允许空列表；String 元素不可变
-         * @throws IllegalArgumentException name 为 null 或空白
-         * @throws NullPointerException tags 或其中元素为 null
-         */
         Route {
             if (name == null || name.isBlank()) throw new IllegalArgumentException("名称为空");
-            // 复制容器并拒绝结构修改；String 元素本身不可变。
             tags = List.copyOf(tags);
         }
     }
@@ -185,7 +174,7 @@ public class Example {
         try {
             return directory.findTeams(userId);
         } catch (Exception ignored) {
-            return List.of(); // 网络故障与“没有团队”被混为一谈
+            return List.of();
         }
     }
     public static void main(String[] args) {
@@ -214,7 +203,7 @@ public class Example {
     static List<String> teamsFor(Directory directory, String userId) {
         if (userId == null || userId.isBlank()) throw new IllegalArgumentException("用户标识为空");
         try {
-            return directory.findTeams(userId); // 正常空列表仍是业务结果
+            return directory.findTeams(userId);
         } catch (IOException cause) {
             throw new DirectoryUnavailableException(userId, cause);
         }
@@ -261,7 +250,7 @@ public class Example {
         try {
             return queue.take();
         } catch (InterruptedException ignored) {
-            return ""; // 吞掉取消并把失败伪装成一条任务
+            return "";
         }
     }
     public static void main(String[] args) {
@@ -289,7 +278,6 @@ public class Example {
         try {
             return queue.take();
         } catch (InterruptedException cause) {
-            // 本层不能传播 checked 异常，恢复信号并明确终止本次工作。
             Thread.currentThread().interrupt();
             throw new WorkCancelledException(cause);
         }
@@ -303,7 +291,7 @@ public class Example {
         catch (WorkCancelledException expected) {
             if (expected.getCause() == null || !Thread.currentThread().isInterrupted()) throw new AssertionError();
         } finally {
-            Thread.interrupted(); // 清理演示线程，避免影响后续执行环境
+            Thread.interrupted();
         }
     }
 }

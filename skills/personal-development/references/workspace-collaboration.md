@@ -1,34 +1,20 @@
 # 工作区协作
 
-按当前操作读取对应小节。普通编码不扫描全部 worktree，也不自动创建交接文件。
+只执行当前操作对应的部分。普通编码不扫描全部 worktree，不自动创建交接文件。
 
-## 改动与 Git 边界
+## 并行修改与提交
 
-- 修改前检查相关工作区状态，保留已有 dirty/untracked 和并行任务改动。暂存、提交仅包含本任务内容；用户授权某项操作不自动授权提交、推送或部署。
-- 写入同一工作区的协作任务明确文件归属；发现并行变化先重新核对，避免覆盖。不能可靠区分本任务改动时，先缩小操作边界。
+- 开始前核对工作区、暂存区及未跟踪文件。并行任务约定文件归属，遇到同一文件更新时重新读取，保留其他任务的改动。不能可靠区分来源时先缩小操作范围。
+- 获得提交授权后仅暂存本任务的文件或片段，逐项复核 staged diff。若暂存区已有其他工作，保留其状态，确保提交内容不混入这些改动。提交、推送和部署分别按授权执行。
 
 ## 开发任务交接
 
-- 创建或更新 handoff 时放当前项目根目录 `.handoff/`；无 Git 项目时放 workspace 根目录。此位置覆盖交接 Skill 的系统临时目录默认值。
-- 文件名使用日期和主题；引用已有 ADR、任务、Issue、提交及 diff，不重复复制。移除账号口令、Token、API Key、数据库密码、个人信息和其他敏感内容。
-- `.handoff/` 是本地协作资产，禁止暂存、提交和推送。Git 项目优先写入 `.git/info/exclude`，不通过提交 `.gitignore` 扩散个人目录约定。
-- 完成前执行 `git check-ignore -v .handoff/<file>` 和 `git status --short --untracked-files=all`，确认交接文件不会进入 Git。
+- 需要交接文件时默认放项目根目录的 `.handoff/`，无 Git 项目放工作区根目录。文件名包含日期和主题。引用任务、决策、提交和 diff，写清进度、待验证项及恢复步骤，移除凭据和个人信息。
+- 交接文件保留在本地，不暂存、提交或推送。Git 项目优先使用 `git rev-parse --git-path info/exclude` 定位本地排除文件。用 `git check-ignore -v .handoff/<file>` 及 `git status --short --untracked-files=all` 核实。
 
 ## Git linked worktree
 
-- 仅创建、迁移、修复或清理 worktree 时执行本节。默认存放主项目 Git 根目录 `.worktree/`，用户明确指定其他位置时遵从；目录使用可辨识的任务或分支语义名称。
-- 使用 `git worktree add`、`move`、`repair` 等 Git 原生命令管理，不用普通复制、移动或删除目录绕过管理记录。
-- 创建或迁移前核对目标的 dirty/untracked、锁定及进程占用。不覆盖已有目录、不丢弃未提交改动、不擅自删除分支。
-- `.worktree/` 是本地开发资产，禁止暂存、提交和推送；优先写入 `.git/info/exclude`，不为个人目录约定提交 `.gitignore`。
-- 完成前执行 `git worktree list --porcelain`、`git check-ignore -v .worktree/<probe>`、`git worktree prune --dry-run --verbose` 和 `git status --short --untracked-files=all`，核对路径、忽略规则、管理记录与提交边界。
-- 主仓或 worktree 曾被文件管理器、同步工具或普通目录复制/移动时，另扫描新旧父目录的同名或疑似目录，区分有效登记、未登记副本及独立改动。仅在内容完整保留且副本无独立修改时做可恢复清理。
-
-## 示例：共享工作区
-
-**场景**：修复文件 A，工作区已有另一任务对文件 B 的修改及未跟踪日志。
-
-**Bad**：`git add .` 后提交，或清空工作区再开始；会混入或丢失无关改动。
-
-**Good**：先检查状态，限定 A 的修改和暂存范围，核对 staged diff；B 和日志保持原状。需要隔离时按上述规则创建 worktree，而不是复制目录。
-
-**验证关注点**：本任务 diff 与 staged diff 一致，无关改动仍完整；交接文件与 worktree 目录被本地排除。
+- 先查 `git worktree list --porcelain` 及宿主环境对存放位置、分支和关联任务的要求。按当前环境、用户与项目约定选择路径。均未指定时才默认使用主仓根目录的 `.worktree/`。
+- 创建、迁移或清理前确认涉及的工作区状态、未跟踪文件、锁定及进程占用。使用 `git worktree add`、`move`、`repair` 或 `remove` 管理，不覆盖目录、不丢弃未提交改动、不自动删除分支。
+- 路径位于仓库内时，确认本地排除规则覆盖实际目录并用 `git check-ignore -v` 验证。外部路径跳过此项。完成后复核登记、工作区状态和必要的宿主关联。
+- 修复或清理前用 `git worktree prune --dry-run --verbose` 查看失效记录。若存在手动复制或移动的迹象，核对相关目录与独立改动。保留未确认归属的副本，只清理授权范围内且已确认可安全处置的内容。

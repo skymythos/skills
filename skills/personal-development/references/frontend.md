@@ -1,12 +1,12 @@
 # 前端编码：TypeScript、React、Tailwind CSS、shadcn/ui
 
-与[通用准则](core.md)一起执行；页面与交互决策同时遵循[企业 UI/UX](enterprise-ui.md)。以下是个人默认，项目现有框架、版本和明确约定优先。
+按实际技术栈选读相关部分。纯 TypeScript 逻辑只需核对类型、数据边界与行为。涉及企业页面或交互时再查[企业 UI/UX](enterprise-ui.md)。
 
 ## 技术选择与边界
 
 - 新建且未指定技术栈的企业 Web 前端默认采用 **TypeScript + React + Tailwind CSS + shadcn/ui**。已有项目沿用实际技术栈；本规范不授权迁移、升级或追加一套组件库。
-- 编码前核对 `package.json`、锁文件、TypeScript 配置、Tailwind 入口、`components.json` 及已有组件目录。按安装版本使用 API；Tailwind 不同大版本的主题、扫描和插件配置不能混用，shadcn/ui 的组件底层实现以当前项目为准。
-- 三层职责同时成立：React 管理业务数据、路由与受控状态；Tailwind 管理 token、布局和视觉变体；项目维护的 shadcn/ui 及其底层原语管理交互、键盘与焦点。按语义选择 Tabs、RadioGroup、Select 等真实控件，不用一组 Button 或 `div` 只模拟外观；核对实际 JSX，导入组件本身不构成采用证据。
+- 按改动核对相关依赖和配置。UI 技术栈涉及 `package.json`、锁文件、TypeScript 配置、Tailwind 入口、`components.json` 和组件目录时，以项目安装版本和本地实现为准。
+- 在这套默认栈中，React 组织状态与渲染，Tailwind 处理视觉与布局，组件库原语提供键盘和焦点行为。按语义选择 Tabs、RadioGroup、Select 等控件，通过实际渲染与交互验证。
 - 路由、数据获取、表单、校验与状态管理优先复用已有方案。SSR/RSC 与客户端边界由框架决定，只把交互所需部分放到客户端；不为局部需求默认引入全局 store 或新的请求框架。
 
 ## TypeScript 与数据边界
@@ -35,7 +35,7 @@
 ### 选型顺序
 
 1. 先查项目组件目录、组件展示页与邻近页面，复用已标准化的内部组件，包括项目已引入并调整过的 shadcn/ui；确认其合同和适用范围，避免按截图重新做一套。
-2. 项目没有合适组件时，通用控件**优先使用当前版本的 shadcn/ui 组件**，如 Button、Input、Checkbox、Switch、Select、Dialog、Dropdown Menu、Tabs、Tooltip 和 Table；有合适组合示例时优先组合。Tailwind 负责样式，不替代现成控件的交互、键盘与焦点逻辑。参见[官方组件目录](https://ui.shadcn.com/docs/components)。
+2. 项目没有合适组件时，优先使用已采用的组件库和原生控件。使用 shadcn/ui 的项目优先组合当前版本的现有组件，保留键盘与焦点管理。参见[官方组件目录](https://ui.shadcn.com/docs/components)。
 3. 现有控件缺少业务能力时，先通过 props、variant 或组合扩展；例如用现有选择控件实现环境选择，用 Dialog 与表单组件实现配置编辑。仅改变颜色、间距或外壳无需重写底层控件，也不为每个 shadcn/ui 组件创建无收益的同名包装。
 4. 自定义前明确能力缺口及现有方案不适用的原因。拓扑图、终端、代码编辑器等专用交互可以采用合适实现，再通过适配组件统一样式、状态与接口；不为凑齐 shadcn/ui 使用率牺牲任务能力，也不因局部需求自动引入第二套通用 UI 库。
 
@@ -84,7 +84,7 @@ shadcn/ui 提供可修改源码与可组合接口，内部组件应沿着这些�
 
 ## 验证
 
-按[前端门禁](quality-gates.md#frontend)核对真实命令，再执行[企业 UI 验收](enterprise-ui.md#验收与证据)。不因文案或纯样式小改动新增无收益测试；项目已有必需检查仍需运行。
+先核对项目真实检查入口和本次风险。涉及 CI 时查[前端门禁](quality-gates.md#frontend)，涉及企业页面或交互时按[企业 UI 验收](enterprise-ui.md#验收与证据)执行。小改动保留项目必需检查，不额外制造无关测试。
 
 | 变更 | 需要的证据 |
 | --- | --- |

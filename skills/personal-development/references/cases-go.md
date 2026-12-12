@@ -28,7 +28,6 @@ import (
 
 var ErrNegativeBalance = errors.New("negative balance")
 
-// 存储方为自身全部能力预先定义大接口。
 type AccountStore interface {
 	Find(string) (int, bool)
 	Save(string, int)
@@ -43,7 +42,6 @@ func (m memoryStore) Save(id string, v int)      { m[id] = v }
 func (m memoryStore) Delete(id string)           { delete(m, id) }
 func (m memoryStore) Migrate() error             { return nil }
 
-// 报表被迫依赖四项能力，测试替身也必须实现它们。
 func report(store AccountStore, id string) (string, error) {
 	balance, ok := store.Find(id)
 	if !ok {
@@ -75,7 +73,6 @@ import (
 
 var ErrAccountMissing = errors.New("account missing")
 
-// 消费方只声明流程实际需要的能力。
 type balanceFinder interface{ Balance(string) (int, error) }
 type memoryLedger map[string]int
 
@@ -154,7 +151,6 @@ func (d directory) read(team string) ([]string, error) {
 	return d.members[team], nil
 }
 
-// 把依赖故障伪装为空团队，调用方会误发“无成员”业务动作。
 func members(d directory, team string) []string {
 	items, err := d.read(team)
 	if err != nil {
@@ -190,13 +186,6 @@ type directory struct {
 	members map[string][]string
 }
 
-// read 读取团队成员，并区分有效空团队、缺失团队和目录故障。
-// 原因：空集合是合法业务结果，故障不能伪装为空；返回副本避免外部修改内部名单。
-// 输入：team 为精确匹配的团队标识；d.failed 表示依赖不可用。
-// 输出：成功返回成员快照和 nil；失败返回 nil 和可用 errors.Is 判断的原因。
-// input → output：已有空团队 ops → len(items)=0, err=nil；
-// 不存在的团队 → ErrTeamMissing；d.failed=true → ErrDirectoryUnavailable。
-// 副作用：不修改目录；空快照可以为 nil，不承诺 JSON 编码为 []。
 func (d directory) read(team string) ([]string, error) {
 	if d.failed {
 		return nil, ErrDirectoryUnavailable
@@ -213,12 +202,20 @@ func members(d directory, team string) ([]string, error) {
 }
 
 func main() {
-	empty := directory{members: map[string][]string{"ops": {}}}
-	items, err := members(empty, "ops")
+	teams := directory{members: map[string][]string{"ops": {}, "dev": {"a"}}}
+	items, err := members(teams, "ops")
 	if err != nil || len(items) != 0 {
 		panic("valid empty team changed meaning")
 	}
-	_, err = members(empty, "missing")
+	snapshot, err := members(teams, "dev")
+	if err != nil || len(snapshot) != 1 || snapshot[0] != "a" {
+		panic("member snapshot changed")
+	}
+	snapshot[0] = "b"
+	if teams.members["dev"][0] != "a" {
+		panic("caller changed directory contents")
+	}
+	_, err = members(teams, "missing")
 	if !errors.Is(err, ErrTeamMissing) {
 		panic("missing team was hidden")
 	}
@@ -229,7 +226,7 @@ func main() {
 }
 ```
 
-**改善点。** 空、缺失和依赖不可用成为可检查的三种结果；错误原因可由上层决定重试或映射协议状态。
+**改善点。** 空、缺失和依赖不可用有不同的可检查结果。成功返回成员副本，调用方可以修改它而不影响原名单。空快照允许为 nil，若 JSON 协议要求 `[]`，在序列化边界处理。
 
 **适用边界。** 若产品合同明确规定“不可用时使用带新鲜度的最后成功快照”，可返回该快照和单独的降级状态；不能仅返回空集合。
 
@@ -252,7 +249,6 @@ type result struct{ value int }
 func start(input int) <-chan result {
 	out := make(chan result)
 	go func() {
-		// 接收者提前返回时，这次发送会永久阻塞。
 		out <- result{value: input * 2}
 	}()
 	return out
@@ -260,7 +256,6 @@ func start(input int) <-chan result {
 
 func main() {
 	_ = start(21)
-	// main 退出不证明 goroutine 有可控的退出合同。
 }
 ```
 
@@ -287,7 +282,6 @@ type result struct {
 func start(ctx context.Context, input int, gate <-chan struct{}) (<-chan result, <-chan struct{}) {
 	out := make(chan result, 1)
 	done := make(chan struct{})
-	// 预取消输入必须确定地拒绝，不进入 select 竞态。
 	if ctx.Err() != nil {
 		out <- result{err: ErrCanceled}
 		close(done)
@@ -301,7 +295,6 @@ func start(ctx context.Context, input int, gate <-chan struct{}) (<-chan result,
 			return
 		case <-gate:
 		}
-		// gate 与取消同时就绪时，最后检查让已观察到的取消优先。
 		if ctx.Err() != nil {
 			out <- result{err: ErrCanceled}
 			return
@@ -382,7 +375,6 @@ func (w *writer) Close() error {
 	return nil
 }
 
-// defer 中的关闭错误被忽略，调用者获得错误的成功结论。
 func publish(w *writer) error {
 	defer w.Close()
 	return w.Write()

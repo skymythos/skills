@@ -39,7 +39,7 @@ return visible.map((service) => (
 
 ## F2：状态类名可构建且语义可读
 
-**场景与合同**：发布状态为 `"queued" | "running" | "failed"`，页面需要显示状态文字及对应样式；Tailwind 使用项目正常源码扫描，没有为运行时组合专门声明来源。
+**场景与合同。** 数据边界已将 `status` 校验为 `"queued" | "running" | "failed"`。页面显示状态文字及对应样式。Tailwind 使用项目正常源码扫描，没有为运行时组合专门声明来源。
 
 **Bad**（组件内片段）：
 
@@ -60,7 +60,7 @@ const presentation = {
   failed: { label: "发布失败", className: "bg-red-100 text-red-800" },
 } satisfies Record<PublishStatus, { label: string; className: string }>;
 
-const item = presentation[status]; // status 已在数据边界校验为 PublishStatus。
+const item = presentation[status];
 return <span className={item.className}>{item.label}</span>;
 ```
 

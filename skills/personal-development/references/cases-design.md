@@ -1,8 +1,8 @@
 # 跨语言设计案例
 
-以下全部是伪代码，表达合同与职责，不作为可直接编译的程序。适用于任意语言；落地时选用该语言的类型、错误和资源机制。对应[通用准则](core.md)第 2–9 节。
+以下全部是伪代码，表达合同与职责，不作为可直接编译的程序。适用于任意语言；落地时选用该语言的类型、错误和资源机制。设计依据见[通用准则](core.md)。
 
-索引：C1 职责与主流程；C2 状态与故障；C3 重试与幂等；C4 行为测试；C5 抽象取舍；C6 关键注释。
+索引：C1 职责与主流程；C2 状态与故障；C3 重试与幂等；C4 行为测试；C5 抽象取舍；C6 快照版本与撤销。
 
 <a id="c1"></a>
 
@@ -14,14 +14,14 @@
 
 ```text
 handle(request):
-    data = step1(request)       // 读者不知道是否校验、定价或已经写库
-    data = step2(data, true)    // true 的语义不清楚
-    step3(data)                // 写订单
-    sendNotification(data)     // 抛错导致入口返回“创建失败”
+    data = step1(request)
+    data = step2(data, true)
+    step3(data)
+    sendNotification(data)
     return data
 ```
 
-**问题**：方法虽小，职责仍不可见；数据库提交后的通知错误被当作创建失败，客户端重试可能重复创建订单。
+**问题**：方法名和 `true` 的含义不清楚，读者无法判断校验、定价与写库的顺序。`step3` 写入订单后，通知错误被当作创建失败，客户端重试可能重复创建订单。
 
 **Good**
 
@@ -33,11 +33,10 @@ createOrder(command):
     return order
 
 orders.createWithEvent(command, quote, key):
-    // 一个本地事务内建立去重记录、订单及待发布事件。
     return transaction:
         existing = lookupByIdempotencyKey(key)
         if existing: return requireSameCommand(existing, command)
-        order = insertOrder(command, quote)
+        order = insertOrder(command, quote, key)
         appendPendingEvent(OrderCreated(order.id))
         return order
 
@@ -45,7 +44,7 @@ notificationWorker:
     deliverPendingEventsWithRetryAndDeduplication()
 ```
 
-**改善**：主流程表达可理解的动作；提交点在一个模块内，通知由持久事件驱动恢复。`createWithEvent` 内部还需数据库唯一约束处理同 key 并发，不能只靠先查询。
+**改善**：主流程表达可理解的动作；去重记录、订单与待发布事件在同一个本地事务内建立，通知由持久事件驱动恢复。`createWithEvent` 内部还需数据库唯一约束处理同 key 并发，不能只靠先查询。
 
 **边界**：这里业务明确要求通知最终可达才引入待发布事件。一次性脚本或允许丢弃的提示消息可直接调用并明确报告通知失败，无需 outbox。报价有效期和资金规则另按业务合同实现。
 
@@ -61,11 +60,11 @@ notificationWorker:
 
 ```text
 resolve(binding):
-    credential = tryLoad(binding.id)  // 未绑定、不存在、禁用、超时都变成 null
+    credential = tryLoad(binding.id)
     return credential or defaultCredential
 ```
 
-**问题**：一条兜底把“未配置”和“配置已失效”混为一谈；显式禁用可能意外得到默认能力。
+**问题**：`tryLoad` 将未绑定、不存在、禁用和超时都转为 `null`，一条兜底把不同状态混为一谈。显式禁用可能意外得到默认能力。
 
 **Good**
 
@@ -217,48 +216,37 @@ listAuditEntries(actor, query):
 
 <a id="c6"></a>
 
-## C6：注释解释不能丢失的合同，而不是翻译赋值
+## C6 处理乱序快照和撤销消息
 
-**场景与合同**：已撤销对象可能晚于撤销消息收到一份旧的有效快照，旧快照不能恢复权限。
+授权快照和撤销消息使用同一权威版本序列。每个版本只对应一个已验证的事实。本例允许新版本重新授权，晚到的旧快照不能恢复已撤销的权限。
 
 **Bad**
 
 ```text
-// 设置状态。
 state = incoming.state
-// 保存版本。
 version = incoming.version
 ```
 
-**问题**：注释复述语法，代码没有说明乱序规则；读者不知道这一赋值是否允许恢复权限。
+直接覆盖会让旧值生效。即使加了版本判断，如果检查和写入分开执行，两步之间仍可能插入一次撤销。
 
 **Good**
 
 ```text
-// applySnapshot 应用同一权威版本序列中、已经验证来源与授权的快照。
-// 原因：消息可能乱序；单调水位阻止旧有效值恢复权限。
-// 将判断和写入放在同一原子边界，避免校验后被撤销消息穿插。
-// 输入：incoming.version/state，以及当前版本、状态与撤销水位。
-// 输出：Applied 并更新状态/版本，或 IgnoredStale 且原状态/版本不变。
-// input → output：
-//   current=7, revoked=5, incoming=(8, Active) → Applied，current=8, state=Active
-//   current=7, revoked=5, incoming.version=7 → IgnoredStale，原状态保持
-//   current=9, revoked=9, state=Disabled, incoming=(8, Active)
-//     → IgnoredStale，仍为 Disabled，current=9
-// 副作用：仅更新本地快照；不代表远端持久化或其他实例已同步。
-applySnapshot(incoming):
-    // 撤销版本是单调水位；晚到的旧“有效”快照不能恢复已撤销权限。
-    // 水位和快照在同一原子边界内比较并更新，避免并发检查后写入竞态。
-    atomicUpdate:
-        if incoming.version <= revokedVersion: return IgnoredStale
-        if incoming.version <= currentVersion: return IgnoredStale
-        state = incoming.state
-        currentVersion = incoming.version
+applyAccessChange(change):
+    return atomicUpdate:
+        if change.version <= currentVersion:
+            return IgnoredStale
+        state = match change:
+            Revocation => Disabled
+            Snapshot(value) => value
+        currentVersion = change.version
         return Applied
 ```
 
-**改善**：代码和注释共同表达设计原因、不变量与同步责任；具体 input → output 还说明哪些输入更新状态、哪些保持原状，以及本地更新不承诺远端持久化。完整注释要求见[注释规范](comments.md)。
+两个事件共用一个版本号，在同一个原子操作内完成比较和更新。版本 9 撤销后，版本 8 的有效快照和版本 9 的重放均返回 `IgnoredStale`，状态保持 `Disabled`。已授权的版本 10 可以生效。
 
-**边界**：此例假定版本由同一权威顺序产生；来自不同域的版本不能随意比较，跨域一致性需要另行建模。简单字段赋值没有这样的合同就不必添加长注释。
+只验证本地快照，同步到其他实例和远端持久化需要独立证据。版本序列不同、同版本可能冲突或业务禁止重新授权时，需要另行定义顺序与冲突规则。
 
-**验证**：新有效值后旧值、撤销后旧有效值、相同版本重放以及并发撤销/刷新；确认新版本合法重新授权的规则也有明确合同。
+**验证**
+
+覆盖新旧快照倒序、相同版本重放、重新授权以及撤销与刷新并发。版本 8 的快照和版本 9 的撤销无论以何种顺序运行，最终都应处于版本 9 的禁用状态。
